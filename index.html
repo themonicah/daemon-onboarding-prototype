@@ -1,0 +1,1242 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Dæmon · onboarding (Door 1)</title>
+<!--
+  Daemon · companion / world-first onboarding · interactive prototype
+
+  FLOW (voice-first: you TALK your week into it; calendar is the deferred option):
+   1 open      it's buried in your undone stuff, deadpan. tap to dig it out.
+   2 speaks    "Oh. There you are. I'm a daemon…"
+   3 pour      "What's been eating most of your week?" say it out loud (mic) or type.
+               (secondary: connect a calendar instead)
+   4 condense  THE SETTLING — sweep your few big to-dos into a core until it forms
+   5 reveal    it pops into form, starry-eyed: "oh, huh. so this is me?" + customise
+   6 test      "Ask me something." it works through your week, out loud
+   7 save       "Give me somewhere to live?"  (login = care, = going in)
+   8 name       now you're in: "what do you want to call me?"
+   9 notify     "Can I tap you on the shoulder…?"
+  10 world      another daemon drifts past behind the glass
+
+  FACE: the nine reference expressions are recreated as inline SVG so the file stays
+  self-contained AND the eyes can still track + blink. Emotions crossfade per beat.
+  To use the real hand-drawn PNGs instead, drop them in faces/ and swap the <svg> for
+  stacked <img> (one per emotion); note baked pupils would lose live eye-tracking.
+
+  Serve over http://localhost so the mic permission works.
+-->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --dusk-1:#171327; --dusk-2:#241b3d;
+    --bg-1:var(--dusk-1); --bg-2:var(--dusk-2);
+    --peach:#ffd2a8; --rose:#ff9ec7; --lilac:#c4a3ff; --mint:#a7f0d1; --butter:#ffe39a;
+    --ink:#fdf6ff; --soft:rgba(253,246,255,.62); --faint:rgba(253,246,255,.34);
+    --accent:#ff9ec7;
+    --voice:'Bricolage Grotesque','Inter',system-ui,sans-serif;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%}
+  body{font-family:'Inter',system-ui,sans-serif;background:#0c0a16;display:grid;place-items:center;
+       min-height:100dvh;padding:24px;color:var(--ink)}
+
+  /* ---- phone frame ---- */
+  .phone{position:relative;width:390px;height:844px;max-height:calc(100dvh - 48px);aspect-ratio:390/844;
+    border-radius:46px;background:linear-gradient(180deg,var(--bg-1),var(--bg-2));
+    box-shadow:0 40px 90px -30px rgba(0,0,0,.8),0 0 0 11px #050409,0 0 0 13px #1b1726;
+    overflow:hidden;transition:background 1.4s ease;touch-action:none;isolation:isolate}
+  .notch{position:absolute;top:14px;left:50%;transform:translateX(-50%);width:118px;height:30px;
+    background:#050409;border-radius:18px;z-index:30}
+  .ambience{position:absolute;inset:0;z-index:0;opacity:.5;transition:opacity 1.4s ease;
+    background:radial-gradient(60% 40% at 70% 20%, rgba(196,163,255,.25), transparent 70%),
+               radial-gradient(50% 38% at 25% 80%, rgba(255,158,199,.2), transparent 70%)}
+  .phone.formed .ambience{opacity:1}
+
+  /* ---- the daemon ---- */
+  .daemon-layer{position:absolute;inset:0;z-index:10;pointer-events:none}
+  .daemon{position:absolute;left:50%;top:42%;width:128px;height:128px;translate:-50% -50%;
+    transition:opacity 1.1s ease, filter 1.1s ease, scale 1.1s cubic-bezier(.34,1.56,.64,1), top 1.4s cubic-bezier(.65,0,.35,1), left 1.4s cubic-bezier(.65,0,.35,1)}
+  /* once you're in the app, the daemon drops onto the home screen and floats there */
+  .phone.app-open .daemon-layer{z-index:33}   /* above the modal backdrop, so the reveal stays bright */
+  .daemon.gone{opacity:0;scale:.25;pointer-events:none}   /* he has flown down into the dock bar */
+  .blob{position:absolute;inset:0;
+    background:radial-gradient(120% 120% at 35% 30%, var(--butter), var(--peach) 28%, var(--accent) 60%, var(--lilac) 100%);
+    border-radius:46% 54% 57% 43% / 54% 46% 57% 43%;filter:saturate(.25) brightness(.8);opacity:.32;
+    box-shadow:0 0 50px 6px rgba(196,163,255,.35);
+    animation:morph 8s ease-in-out infinite, breathe 4.2s ease-in-out infinite;
+    transition:filter 1.2s ease, opacity 1.2s ease}
+  .daemon.awake .blob{opacity:.46}   /* stays grey/unfinished until the calendar colours him in */
+  .daemon.pokeable{pointer-events:auto;cursor:pointer}
+  .phone.poke-front .daemon-layer{z-index:21}   /* lift him above the screen so taps reach his face */
+  /* a shine of light as the speck turns into the (grey) blob */
+  .daemon.shine::after{content:"";position:absolute;inset:-16%;border-radius:50%;pointer-events:none;z-index:5;
+    background:radial-gradient(circle, rgba(255,255,255,.95), rgba(255,227,154,.5) 38%, transparent 70%);
+    animation:shineburst .8s ease-out forwards}
+  @keyframes shineburst{0%{transform:scale(.2);opacity:0}28%{opacity:1}100%{transform:scale(1.55);opacity:0}}
+  .daemon.formed .blob{filter:saturate(1.05) brightness(1.02);opacity:1;
+    box-shadow:0 0 64px 10px color-mix(in srgb, var(--accent) 55%, transparent),0 0 30px 4px rgba(255,227,154,.4)}
+  .daemon.formed.wisp .blob{opacity:.8;filter:saturate(.72) brightness(.98);
+    box-shadow:0 0 54px 8px color-mix(in srgb, var(--accent) 38%, transparent)}
+  @keyframes morph{0%,100%{border-radius:46% 54% 57% 43% / 54% 46% 57% 43%}
+    33%{border-radius:60% 40% 42% 58% / 46% 58% 42% 54%}66%{border-radius:42% 58% 60% 40% / 58% 42% 50% 50%}}
+  @keyframes breathe{0%,100%{transform:scale(1)}50%{transform:scale(1.05)}}
+  .daemon.wobble{animation:wobble .7s ease}
+  @keyframes wobble{0%{rotate:0deg}25%{rotate:-7deg;scale:1.06}50%{rotate:6deg}75%{rotate:-3deg}100%{rotate:0deg}}
+  /* S1: faint, unsteady until you reach back */
+  .daemon.lost{scale:.9}                                  /* small, unformed, barely here */
+  .daemon.lost .blob{filter:saturate(.2) brightness(.42);animation:morph 8s ease-in-out infinite, breathe 4.2s ease-in-out infinite, flicker 2.4s ease-in-out infinite, shiver .5s ease-in-out infinite}
+  @keyframes flicker{0%,100%{opacity:.3}40%{opacity:.16}60%{opacity:.42}}
+  @keyframes shiver{0%,100%{translate:0 0}25%{translate:-1.2px 0}75%{translate:1.2px 0}}
+
+  /* ---- the FACE: real hand-drawn PNG sprites, crossfading between emotions ---- */
+  .face{position:absolute;left:16%;right:16%;top:23%;height:50%;opacity:0;transition:opacity .5s ease, transform .12s ease-out}
+  .daemon.awake .face,.daemon.formed .face{opacity:1}   /* unformed: face hidden, just a speck of light */
+  .spark{position:absolute;left:50%;top:47%;width:17px;height:17px;border-radius:50%;translate:-50% -50%;z-index:14;
+    background:radial-gradient(circle,#fff 0%, #ffe39a 42%, rgba(255,200,120,.35) 62%, transparent 80%);
+    filter:drop-shadow(0 0 10px rgba(255,227,154,.75));opacity:0;transition:opacity .6s ease, width .6s ease, height .6s ease}
+  .daemon.lost .spark{opacity:1;animation:sparkpulse 2.6s ease-in-out infinite}
+  .phone.dimtiles .daemon.lost .spark,.phone.dimtiles .spark{width:23px;height:23px}   /* grows a touch as he forms */
+  @keyframes sparkpulse{0%,100%{scale:.72;opacity:.6}50%{scale:1.25;opacity:1}}
+  .fsprite{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;
+           opacity:0;transition:opacity .28s ease, transform .1s ease;transform-origin:center}
+  .face.e-sleepy  .fs-sleepy,
+  .face.e-neutral .fs-neutral,
+  .face.e-worried .fs-worried,
+  .face.e-anxious .fs-anxious,
+  .face.e-happy   .fs-happy,
+  .face.e-star    .fs-star,
+  .face.e-sad     .fs-sad,
+  .face.e-sucking .fs-sucking,
+  .face.e-sideeye .fs-sideeye,
+  .face.e-sleeping .fs-sleeping{opacity:1}
+  /* baked pupils can't track, so a quick vertical squash stands in for a blink */
+  .face.blink .fsprite{transform:scaleY(.1)}
+  .face.e-anxious .fsprite{animation:shake .22s linear infinite}
+  @keyframes shake{0%,100%{translate:0 0}25%{translate:-1.2px 0}75%{translate:1.2px 0}}
+
+  /* ---- the pile of undone stuff (S1) ---- */
+  .clutter{position:absolute;inset:0;pointer-events:none;opacity:0;visibility:hidden;
+           transform:translateY(8px) scale(.98);transition:opacity .5s ease, transform .6s ease}
+  .daemon.heap .clutter{opacity:1;visibility:visible;transform:none;animation:pilebob 5.5s ease-in-out infinite}
+  @keyframes pilebob{0%,100%{rotate:-.6deg}50%{rotate:.6deg}}
+  .scrap{position:absolute;width:48px;height:30px;border-radius:6px;background:#ece6f4;
+         box-shadow:0 5px 12px -4px rgba(10,6,24,.6);font-family:'Inter';font-size:9px;font-weight:600;
+         color:#4a4360;letter-spacing:.2px;display:grid;place-items:center;text-align:center;border:1px solid rgba(0,0,0,.04)}
+  .scrap.sm{width:30px;height:22px;font-size:8px}
+  .scrap.s-peach{background:#ffd8b8}.scrap.s-mint{background:#bff3dc}
+  .scrap.s-butter{background:#ffe9ad}.scrap.s-lilac{background:#dcc9ff}
+
+  /* ---- silhouette-breakers ---- */
+  .breaker{position:absolute;inset:0;display:none;color:var(--accent);pointer-events:none}
+  .breaker svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible;
+               filter:drop-shadow(0 0 6px color-mix(in srgb,var(--accent) 70%,transparent))}
+  .daemon.formed.v-antler .breaker.antler,
+  .daemon.formed.v-tail   .breaker.tail,
+  .daemon.formed.v-stalk  .breaker.stalk{display:block}
+  .breaker.tail svg{transform-origin:62px 96px;animation:tailsway 3.4s ease-in-out infinite}
+  @keyframes tailsway{0%,100%{transform:rotate(-7deg)}50%{transform:rotate(9deg)}}
+  .breaker.stalk{transform-origin:64px 64px;animation:stalkbob 4.2s ease-in-out infinite}
+  @keyframes stalkbob{0%,100%{transform:rotate(-4deg)}50%{transform:rotate(5deg)}}
+  .stalk-stem{position:absolute;left:50%;top:-34px;transform:translateX(-50%);width:6px;height:50px;
+    border-radius:6px;background:linear-gradient(180deg,var(--accent),transparent);opacity:.85}
+  .stalk-eyeball{position:absolute;left:50%;top:-46px;transform:translateX(-50%);width:20px;height:20px;
+    border-radius:50%;background:#fef7ff;box-shadow:0 0 12px 2px color-mix(in srgb,var(--accent) 75%,transparent);
+    display:grid;place-items:center}
+  .stalk-eyeball .pupil{width:8px;height:8px;border-radius:50%;background:#241433}
+  .stalk-eyeball::after{content:"";position:absolute;width:5px;height:5px;border-radius:50%;
+    background:rgba(255,255,255,.95);transform:translate(4px,-4px)}
+
+  /* ---- preview tiles: a sense of what he manages, floating above him ---- */
+  .preview{position:absolute;top:4%;left:0;right:0;height:27%;z-index:11;pointer-events:none;transition:transform .5s ease, opacity .3s ease}
+  .ptile{position:absolute;background:rgba(255,255,255,.94);color:#33304a;font-family:'Inter';font-weight:600;font-size:12px;
+    padding:8px 11px;border-radius:11px;box-shadow:0 8px 20px -8px rgba(10,6,24,.55);white-space:nowrap;
+    opacity:0;transform:translateY(16px) scale(.82);transition:opacity .5s ease, transform .6s cubic-bezier(.2,.9,.3,1)}
+  .ptile.big{font-size:15px;font-weight:700;padding:11px 15px;border-radius:13px}
+  .pbox{display:inline-block;width:12px;height:12px;border:2px solid #b9aee0;border-radius:4px;margin-right:7px;vertical-align:-2px}
+  .ptile.count{background:radial-gradient(120% 160% at 20% 0%, var(--butter), var(--accent) 95%);color:#2a1c40;
+    box-shadow:0 8px 20px -8px color-mix(in srgb,var(--accent) 70%,transparent)}
+  /* scattered + angled (the rotate persists while they pop in) */
+  .ptile.t1{left:5%;top:34%;rotate:-7deg}.ptile.t2{right:6%;top:5%;rotate:5deg}
+  .ptile.t3{left:21%;top:0%;rotate:-3deg}.ptile.t4{left:5%;top:62%;rotate:6deg}
+  .ptile.t5{right:4%;top:46%;rotate:-5deg}.ptile.t6{left:26%;top:82%;rotate:4deg}
+  .ptile.t7{right:20%;top:62%;rotate:8deg}.ptile.t8{left:8%;top:90%;rotate:-6deg}
+  .phone.preview-on .ptile{opacity:1;transform:none}
+  /* on the mic screen: shrink the to-dos and lift them up, dimmed so they read but don't fight for focus */
+  .phone.dimtiles .preview{transform:scale(.78) translateY(-14%);transform-origin:center top}
+  .phone.dimtiles .ptile{opacity:.42}
+  /* when the keyboard opens, slide the screen up so the field stays above it */
+  .phone.kbd-open .screen[data-screen="pour"]{transform:translateY(-25%);transition:transform .3s ease}
+  .phone.kbd-open .preview{opacity:0}
+  .phone.preview-on .ptile.t1{transition-delay:.06s}.phone.preview-on .ptile.t2{transition-delay:.15s}
+  .phone.preview-on .ptile.t3{transition-delay:.24s}.phone.preview-on .ptile.t4{transition-delay:.33s}
+  .phone.preview-on .ptile.t5{transition-delay:.42s}.phone.preview-on .ptile.t6{transition-delay:.51s}
+  .phone.preview-on .ptile.t7{transition-delay:.6s}.phone.preview-on .ptile.t8{transition-delay:.69s}
+
+  /* ---- condensation canvas ---- */
+  #motes{position:absolute;inset:0;z-index:9;opacity:0;transition:opacity .6s ease;pointer-events:none;touch-action:none}
+  #motes.live{opacity:1;pointer-events:auto}
+
+  /* ---- screens / copy ---- */
+  .stage{position:absolute;inset:0;z-index:20;pointer-events:none}
+  .screen{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:flex-end;
+    padding:0 30px 54px;opacity:0;visibility:hidden;transition:opacity .7s ease}
+  .screen.active{opacity:1;visibility:visible;pointer-events:auto}
+  .screen[data-screen="condense"].active{pointer-events:none}
+  .screen[data-screen="condense"].active *{pointer-events:none}
+  .screen .top{flex:1}
+  .screen[data-screen="open"]{cursor:pointer}
+  /* narrative A: the greeting shows first; a tap reveals the rest (no skipping) */
+  .screen[data-screen="open"].seq .say.line.d1{animation:rise .8s ease forwards}
+  .screen[data-screen="open"].seq .say.line.d2{opacity:0;animation:none}
+  .screen[data-screen="open"].seq .hint{opacity:0;animation:none}
+  .screen[data-screen="open"].seq.step1 .say.line.d1{opacity:0;transform:translateY(-7px);transition:opacity .5s ease, transform .5s ease}
+  .screen[data-screen="open"].seq.step1 .say.line.d2{animation:rise .7s ease forwards}
+  .screen[data-screen="open"].seq.step1 .hint{animation:rise .7s ease .3s forwards}
+
+  .say{font-family:var(--voice);font-optical-sizing:auto;font-style:normal;font-weight:500;font-size:24px;
+       line-height:1.3;letter-spacing:-.2px;color:var(--ink);text-shadow:0 2px 30px rgba(0,0,0,.5);margin-bottom:6px}
+  .say .small{font-size:18px;font-weight:400;color:var(--soft);display:block;margin-top:10px}
+  .say.line{opacity:0;transform:translateY(8px);animation:rise .8s ease forwards}
+  .say.line.d1{animation-delay:.15s}.say.line.d2{animation-delay:1.05s}
+  @keyframes rise{to{opacity:1;transform:none}}
+  .hint{font-size:13px;color:var(--faint);margin:14px 0 4px;letter-spacing:.2px}
+  .whisper{font-family:var(--voice);font-style:normal;font-weight:500;font-size:20px;color:var(--soft);
+           text-align:center;width:100%;letter-spacing:-.2px;text-shadow:0 2px 24px rgba(0,0,0,.6)}
+
+  .actions{display:flex;flex-direction:column;gap:11px;margin-top:22px}
+  button.btn,a.btn{font-family:'Inter';font-size:16px;font-weight:600;border:none;border-radius:18px;padding:17px;
+    cursor:pointer;text-align:center;text-decoration:none;background:var(--ink);color:#1a1430;
+    transition:transform .15s ease,box-shadow .2s ease}
+  button.btn:hover,a.btn:hover{transform:translateY(-1px);box-shadow:0 12px 30px -10px rgba(255,255,255,.4)}
+  button.btn:active{transform:translateY(0)}
+  button.btn.ghost,a.btn.ghost{background:rgba(255,255,255,.08);color:var(--ink);box-shadow:inset 0 0 0 1px rgba(255,255,255,.18)}
+  .textlink{background:none;border:none;color:var(--faint);font-family:'Inter';font-size:14px;cursor:pointer;
+            padding:6px;align-self:center;margin-top:4px}
+  .textlink:hover{color:var(--soft)}
+  :focus-visible{outline:2px solid var(--mint);outline-offset:3px;border-radius:6px}
+  input.name{width:100%;font-family:var(--voice);font-style:normal;font-weight:500;font-size:20px;color:var(--ink);
+    background:rgba(255,255,255,.06);border:none;border-radius:16px;padding:16px 18px;box-shadow:inset 0 0 0 1px rgba(255,255,255,.2)}
+  input.name::placeholder{color:var(--faint)}
+
+  /* world peek band */
+  .world-band{position:absolute;top:0;left:0;right:0;height:130px;z-index:8;overflow:hidden;opacity:0;
+    transition:opacity 1s ease;background:linear-gradient(180deg, rgba(94,71,140,.5), transparent);
+    mask-image:linear-gradient(180deg,#000 55%,transparent)}
+  .phone.world .world-band{opacity:1}
+  .passerby{position:absolute;bottom:24px;left:-40px;width:26px;height:26px;border-radius:50% 50% 48% 52%;
+    background:radial-gradient(circle at 35% 30%, var(--mint), #6fd6c0);box-shadow:0 0 18px 2px rgba(167,240,209,.5);opacity:.8}
+  .passerby::before{content:"";position:absolute;left:50%;top:-7px;transform:translateX(-50%);width:16px;height:9px;
+    border:3px solid #8fe6cf;border-bottom:none;border-radius:9px 9px 0 0;opacity:.85}
+  .phone.world .passerby{animation:stroll 7s linear .4s 1 forwards}
+  @keyframes stroll{to{left:430px}}
+
+  .corehint{position:absolute;left:50%;top:42%;translate:-50% -50%;z-index:12;font-size:12px;color:var(--faint);
+    letter-spacing:.3px;text-align:center;width:200px;pointer-events:none;opacity:0;transition:opacity .5s}
+  .corehint.show{opacity:1}
+
+  /* ---- the test + the pour: mic-led conversation ---- */
+  .convo{display:flex;flex-direction:column;gap:10px;margin-bottom:4px}
+  .bubble{font-family:var(--voice);font-style:normal;font-weight:500;font-size:21px;line-height:1.3;
+    letter-spacing:-.2px;color:var(--ink);text-shadow:0 2px 24px rgba(0,0,0,.5)}
+  .bubble.you{font-family:'Inter';font-style:normal;font-weight:500;font-size:15px;color:var(--soft);
+    align-self:flex-end;text-align:right;background:rgba(255,255,255,.08);padding:9px 13px;
+    border-radius:16px 16px 4px 16px;max-width:82%}
+  .bubble.reply{opacity:0;transform:translateY(8px);animation:rise .7s ease forwards}
+  .ask-controls{display:flex;flex-direction:column;gap:12px;align-items:center;margin-top:16px}
+  .mic-row{display:flex;flex-direction:column;align-items:center;gap:9px}
+  .mic{width:74px;height:74px;border-radius:50%;border:none;cursor:pointer;display:grid;place-items:center;
+    background:radial-gradient(120% 120% at 35% 30%, #fff, color-mix(in srgb,var(--accent) 60%, #fff));
+    box-shadow:0 10px 30px -8px color-mix(in srgb,var(--accent) 70%,transparent),0 0 0 0 color-mix(in srgb,var(--accent) 55%,transparent);
+    transition:transform .15s ease}
+  .mic:active{transform:scale(.95)}
+  .mic.lg{width:104px;height:104px}
+  .mic.lg svg{width:42px;height:42px}
+  .kbd-btn{width:48px;height:34px;border-radius:12px;border:1px solid rgba(255,255,255,.18);
+    background:rgba(255,255,255,.06);color:var(--soft);cursor:pointer;display:grid;place-items:center}
+  .kbd-btn:hover{background:rgba(255,255,255,.12);color:var(--ink)}
+  .kbd-btn svg{width:22px;height:22px}
+  .mic svg{width:30px;height:30px;color:#241433}
+  .mic.listening{animation:micpulse 1.4s ease-out infinite}
+  @keyframes micpulse{0%{box-shadow:0 10px 30px -8px color-mix(in srgb,var(--accent) 70%,transparent),0 0 0 0 color-mix(in srgb,var(--accent) 55%,transparent)}
+    100%{box-shadow:0 10px 30px -8px color-mix(in srgb,var(--accent) 70%,transparent),0 0 0 26px transparent}}
+  .mic-hint{font-size:13px;color:var(--faint);letter-spacing:.2px;min-height:16px;text-align:center}
+  .or{width:100%;text-align:center;font-size:12px;color:var(--faint)}
+  .chips{display:flex;flex-wrap:wrap;gap:8px;justify-content:center}
+  .chip{font-family:'Inter';font-size:14px;color:var(--ink);background:rgba(255,255,255,.07);
+    border:1px solid rgba(255,255,255,.16);border-radius:18px;padding:10px 14px;cursor:pointer;
+    transition:background .2s ease,transform .15s ease}
+  .chip:hover{background:rgba(255,255,255,.13);transform:translateY(-1px)}
+  .chip.on{background:var(--ink);color:#1a1430;border-color:transparent}
+  .customize{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-top:18px}
+  #calConnect{display:flex;align-items:center;justify-content:center;gap:9px}
+
+  /* ---- the dropoff: onboarding is over, you're in the real app ---- */
+  .appview{background:linear-gradient(180deg,#efe9f6 0%, #f6f1f8 32%, #fbf9fb 100%);
+    color:#1b1630;justify-content:flex-start;padding:56px 18px 0}
+  .appview .top{display:none}
+  .app-head{display:flex;align-items:center;justify-content:center;position:relative;height:40px;margin-bottom:6px}
+  .app-menu{position:absolute;left:0;width:38px;height:38px;border-radius:50%;border:none;background:#e3def0;
+    color:#5a5470;font-size:15px;cursor:pointer;display:grid;place-items:center}
+  .app-month{font-family:'Inter';font-weight:700;font-size:18px;color:#1b1630}
+  .app-days{display:flex;justify-content:space-between;gap:4px;margin:6px 2px 12px}
+  .app-day{flex:1;text-align:center;padding:8px 0;border-radius:14px}
+  .app-day .dow{font-size:12px;color:#8a8499;font-weight:600}
+  .app-day .dnum{font-size:17px;font-weight:700;color:#2a2440;margin-top:3px}
+  .app-day.sel{background:#fff;box-shadow:0 6px 16px -8px rgba(40,20,80,.3)}
+  .app-day.sel .dow,.app-day.sel .dnum{color:#6a4bd1}
+  .app-today{font-family:'Inter';font-weight:800;font-size:32px;color:#15102a;margin:4px 4px 12px}
+  .app-list{flex:1;overflow-y:auto;touch-action:pan-y;display:flex;flex-direction:column;gap:11px;
+    padding-bottom:120px;-webkit-mask-image:linear-gradient(180deg,#000 86%,transparent)}
+  .task{display:flex;align-items:center;gap:14px;background:rgba(255,255,255,.72);border:1px solid #e3dcf2;
+    border-radius:16px;padding:17px 16px;font-family:'Inter';font-size:17px;font-weight:600;color:#23203a}
+  .task .box{width:22px;height:22px;border-radius:6px;border:2px solid #b9aee0;flex:none}
+  .task small{display:block;font-weight:600;color:#8a8499;font-size:13px;margin-bottom:2px}
+  /* the dock IS the daemon — his body stretched across the bottom, his gradient + glow */
+  .app-dock{position:absolute;left:14px;right:14px;bottom:18px;display:flex;align-items:center;gap:10px;
+    border-radius:32px;padding:9px 14px 9px 9px;
+    background:radial-gradient(140% 320% at 16% -40%, var(--butter), var(--peach) 24%, var(--accent) 60%, var(--lilac) 105%);
+    box-shadow:0 16px 40px -12px color-mix(in srgb,var(--accent) 75%,transparent), inset 0 0 0 1px rgba(255,255,255,.28);
+    transform:translateY(0);transition:transform .5s cubic-bezier(.2,.9,.3,1), box-shadow .4s ease;
+    animation:dockmorph 7s ease-in-out infinite}
+  .phone.docked .app-dock{animation:dockarrive .6s ease-out, dockmorph 7s ease-in-out infinite}
+  @keyframes dockarrive{0%{transform:translateY(40px) scale(.92);opacity:.4}100%{transform:none;opacity:1}}
+  @keyframes dockmorph{0%,100%{border-radius:32px 30px 34px 30px/30px 32px 28px 30px}50%{border-radius:30px 36px 28px 34px/34px 28px 34px 28px}}
+  /* soft living wisps rising off his top edge (cloud-soft, not sharp fire) */
+  .dock-wisps{position:absolute;left:16px;right:16px;top:-13px;height:22px;pointer-events:none}
+  .wisp{position:absolute;bottom:-4px;width:30px;height:30px;border-radius:50%;filter:blur(8px);opacity:.4}
+  .wisp:nth-child(1){left:12%;background:radial-gradient(circle,var(--butter),transparent 70%);animation:wisp 2.6s ease-in-out infinite}
+  .wisp:nth-child(2){left:31%;background:radial-gradient(circle,var(--peach),transparent 70%);animation:wisp 3.1s ease-in-out .3s infinite}
+  .wisp:nth-child(3){left:50%;background:radial-gradient(circle,var(--rose),transparent 70%);animation:wisp 2.4s ease-in-out .6s infinite}
+  .wisp:nth-child(4){left:68%;background:radial-gradient(circle,var(--lilac),transparent 70%);animation:wisp 3.3s ease-in-out .15s infinite}
+  .wisp:nth-child(5){left:85%;background:radial-gradient(circle,var(--mint),transparent 70%);animation:wisp 2.8s ease-in-out .45s infinite}
+  @keyframes wisp{0%,100%{transform:translateY(6px) scale(.7);opacity:.2}50%{transform:translateY(-9px) scale(1.05);opacity:.5}}
+  .dock-face{width:50px;height:50px;border-radius:50%;flex:none;display:grid;place-items:center;overflow:visible;cursor:pointer;
+    background:radial-gradient(120% 120% at 35% 30%, rgba(255,255,255,.55), transparent 70%)}
+  .dock-face img{width:118%;height:118%;object-fit:contain}
+  .dock-face.bob img{animation:facebob .5s ease}
+  @keyframes facebob{0%,100%{transform:translateY(0) rotate(0)}30%{transform:translateY(-6px) rotate(-7deg)}62%{transform:translateY(2px) rotate(5deg)}}
+  .dock-talk{flex:1;display:flex;align-items:center;justify-content:center;gap:9px;border:none;background:none;cursor:pointer;
+    font-family:'Inter';font-weight:700;font-size:16px;color:#2a1c40;transition:transform .15s ease}
+  .dock-talk:active{transform:scale(.97)}
+  .dock-talk.listening{animation:dockpulse 1.3s ease-in-out infinite}
+  @keyframes dockpulse{0%,100%{opacity:1}50%{opacity:.6}}
+  .dock-talk svg{width:22px;height:22px;color:#2a1c40}
+  .dock-label{font-family:'Inter';font-weight:700;font-size:16px;color:#2a1c40}
+  .dock-kbd{width:38px;height:38px;border:none;background:rgba(255,255,255,.25);border-radius:50%;color:#2a1c40;cursor:pointer;display:grid;place-items:center;flex:none}
+  .dock-kbd svg{width:22px;height:22px}
+
+  /* ---- modal (bottom sheet) over the home screen ---- */
+  .modal{position:absolute;inset:0;z-index:32;display:flex;align-items:flex-end;justify-content:center;
+    background:rgba(20,12,40,.42);opacity:0;visibility:hidden;transition:opacity .4s ease}
+  .modal.open{opacity:1;visibility:visible}
+  .modal-card{width:100%;background:#fbf9fd;border-radius:26px 26px 0 0;padding:22px 24px 30px;
+    transform:translateY(28px);transition:transform .45s cubic-bezier(.2,.9,.3,1);box-shadow:0 -20px 60px -20px rgba(20,10,40,.55)}
+  .modal.open .modal-card{transform:none}
+  .modal.open.kbd .modal-card{transform:translateY(-330px)}   /* lift above the mobile keyboard when naming */
+  .modal-card::before{content:"";display:block;width:42px;height:5px;border-radius:3px;background:#d8d2e6;margin:0 auto 18px}
+  .m-say{font-family:var(--voice);font-weight:500;font-size:23px;line-height:1.3;letter-spacing:-.2px;color:#1b1630}
+  .m-say .m-small{display:block;margin-top:12px;font-size:17px;font-weight:400;color:#6a6480}
+  .m-customize{display:none;gap:8px;justify-content:center;flex-wrap:wrap;margin:18px 0 6px}
+  .modal.customizing .m-customize{display:flex}
+  .m-note{font-family:'Inter';font-size:13px;color:#8a8499;margin-top:12px;line-height:1.4}
+  .modal.customizing .m-note{display:none}
+  .modal-card .chip{color:#33304a;background:#efeaf5;border:1px solid #e0d9ee}
+  .modal-card .chip:hover{background:#e6e0f2}
+  .modal-card .chip.on{background:#1b1630;color:#fff;border-color:transparent}
+  .m-actions{display:flex;flex-direction:column;gap:10px;margin-top:16px}
+  .m-input{width:100%;font-family:var(--voice);font-weight:500;font-size:20px;color:#1b1630;background:#efeaf5;
+    border:none;border-radius:14px;padding:15px 16px}
+  .m-input::placeholder{color:#a59fbb}
+  .m-btn{font-family:'Inter';font-weight:600;font-size:16px;border:none;border-radius:16px;padding:16px;cursor:pointer;background:#1b1630;color:#fff}
+  .m-btn.ghost{background:#efeaf5;color:#33304a}
+
+  /* ---- chat bar: previous context, opened by tapping his face ---- */
+  .chatbar{position:absolute;inset:0;z-index:34;display:flex;align-items:flex-end;justify-content:center;
+    background:rgba(20,12,40,.42);opacity:0;visibility:hidden;transition:opacity .35s ease}
+  .chatbar.open{opacity:1;visibility:visible}
+  .chat-card{width:100%;height:76%;background:#fbf9fd;border:2px solid var(--accent);border-bottom:none;border-radius:26px 26px 0 0;
+    padding:40px 18px 16px;display:flex;flex-direction:column;position:relative;
+    transform:translateY(30px);transition:transform .4s cubic-bezier(.2,.9,.3,1)}
+  .chatbar.open .chat-card{transform:none}
+  /* his head sits on top of the sheet */
+  .chat-avatar{position:absolute;top:0;left:50%;transform:translate(-50%,-52%);width:64px;height:64px;border-radius:50%;
+    background:radial-gradient(120% 120% at 35% 30%, var(--butter), var(--peach) 28%, var(--accent) 60%, var(--lilac) 100%);
+    box-shadow:0 8px 22px -8px color-mix(in srgb,var(--accent) 75%,transparent), 0 0 0 5px #fbf9fd;display:grid;place-items:center}
+  .chat-avatar{cursor:pointer}
+  .chat-avatar img{width:80%;height:80%;object-fit:contain}
+  .chat-avatar.blink img{animation:cblink .3s ease}
+  @keyframes cblink{0%,100%{transform:scaleY(1)}45%{transform:scaleY(.12)}}
+  .chat-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px}
+  .chat-threads-btn{border:none;background:#efeaf5;width:34px;height:30px;border-radius:9px;color:#5a5470;cursor:pointer;display:grid;place-items:center}
+  /* thread switcher panel */
+  .thread-panel{position:absolute;left:18px;right:18px;top:74px;background:#fff;border-radius:14px;padding:6px;display:none;z-index:6;
+    box-shadow:0 16px 40px -12px rgba(20,10,40,.4),0 0 0 1px #ece5f4}
+  .thread-panel.open{display:block}
+  .thread-item{padding:11px 13px;border-radius:9px;font-family:'Inter';font-size:15px;font-weight:500;color:#33304a;cursor:pointer;display:flex;align-items:center;justify-content:space-between}
+  .thread-item:hover{background:#f1ecf8}
+  .thread-item.active{font-weight:700;color:#5a3fc0}
+  .thread-item.active::after{content:"●";font-size:9px;color:#5a3fc0}
+  .thread-item.newchat{color:#6a4bd1;font-weight:600;border-top:1px solid #eee5f4;border-radius:0 0 9px 9px}
+  .chat-name{font-family:'Inter';font-weight:700;font-size:15px;color:#33304a;background:none;border:none;cursor:pointer;display:flex;align-items:center;gap:6px;padding:4px 0}
+  .chat-name::after{content:"✎";font-size:13px;color:#a59fbb}
+  .chat-suggest{display:flex;gap:8px;overflow-x:auto;padding:6px 0 8px;scrollbar-width:none;touch-action:pan-x;-webkit-overflow-scrolling:touch}
+  .chat-suggest::-webkit-scrollbar{display:none}
+  .chat-suggest .chip{flex:none;white-space:nowrap;color:#4b4566;background:#efeaf5;border:1px solid #e3dcf2;font-size:13px;padding:9px 12px}
+  .chat-x{border:none;background:#efeaf5;width:30px;height:30px;border-radius:50%;color:#5a5470;cursor:pointer;font-size:13px}
+  .chat-list{flex:1;overflow-y:auto;touch-action:pan-y;display:block;padding-bottom:6px}
+  .cmsg{display:block;width:fit-content;max-width:80%;margin:0 0 9px;padding:11px 14px;border-radius:16px;
+    font-family:var(--voice);font-weight:500;font-size:17px;line-height:1.3;letter-spacing:-.2px}
+  .cmsg.c-daemon{margin-right:auto;background:#efeaf5;color:#23203a;border-bottom-left-radius:5px}
+  .cmsg.c-you{margin-left:auto;background:#1b1630;color:#fff;border-bottom-right-radius:5px;font-family:'Inter';font-weight:500;font-size:15px}
+  /* keep talking to him from inside the chat — mic + keyboard visible here too */
+  .chat-input{display:flex;align-items:center;gap:10px;padding-top:12px;margin-top:6px;border-top:1px solid #ece5f4}
+  .ci-mic{flex:1;display:flex;align-items:center;justify-content:center;gap:9px;border:none;border-radius:24px;padding:14px;cursor:pointer;
+    font-family:'Inter';font-weight:700;font-size:15px;color:#2a1c40;
+    background:radial-gradient(140% 300% at 16% -40%, var(--butter), var(--peach) 24%, var(--accent) 62%, var(--lilac) 105%);
+    box-shadow:0 8px 22px -10px color-mix(in srgb,var(--accent) 70%,transparent);transition:transform .15s ease}
+  .ci-mic:active{transform:scale(.98)}
+  .ci-mic.listening{animation:dockpulse 1.3s ease-in-out infinite}
+  .ci-mic svg{width:20px;height:20px}
+  .ci-kbd{width:46px;height:46px;border:none;border-radius:50%;background:#efeaf5;color:#5a5470;cursor:pointer;display:grid;place-items:center;flex:none}
+  .ci-kbd svg{width:22px;height:22px}
+
+  /* ---- splashy shiny burst when the daemon snaps into form ---- */
+  .splash{position:absolute;inset:0;z-index:14;pointer-events:none;opacity:0}
+  .splash.go{animation:splashfade 1.5s ease-out forwards}
+  @keyframes splashfade{0%{opacity:0}10%{opacity:1}100%{opacity:0}}
+  .splash .flash{position:absolute;left:50%;top:42%;width:40px;height:40px;translate:-50% -50%;border-radius:50%;
+    background:radial-gradient(circle, rgba(255,255,255,.95), rgba(255,227,154,.7) 35%, rgba(255,158,199,.3) 60%, transparent 72%)}
+  .splash.go .flash{animation:flashpop 1.25s ease-out forwards}
+  @keyframes flashpop{0%{transform:scale(.1);opacity:1}45%{opacity:.9}100%{transform:scale(20);opacity:0}}
+  .splash .ring{position:absolute;left:50%;top:42%;width:50px;height:50px;translate:-50% -50%;border-radius:50%;border:3px solid rgba(255,227,154,.85)}
+  .splash.go .ring{animation:ringpop 1s ease-out forwards}
+  .splash .ring.r2{border-color:rgba(255,158,199,.8)}
+  .splash.go .ring.r2{animation:ringpop 1.1s ease-out .15s forwards}
+  @keyframes ringpop{0%{transform:scale(.2);opacity:1}100%{transform:scale(6.5);opacity:0;border-width:1px}}
+  .spark{position:absolute;left:50%;top:42%;width:8px;height:8px;border-radius:50%;translate:-50% -50%;opacity:0}
+  .splash.go .spark{animation:sparkfly 1s ease-out forwards}
+  @keyframes sparkfly{0%{opacity:1;transform:translate(0,0) scale(1)}100%{opacity:0;transform:translate(var(--dx),var(--dy)) scale(.2)}}
+
+  @media (prefers-reduced-motion: reduce){
+    .splash{display:none}
+    .blob,.passerby{animation:none}
+    .say.line{animation:none;opacity:1;transform:none}
+    .breaker.tail svg,.breaker.stalk{animation:none}
+    .daemon.lost .blob,.daemon.heap .clutter{animation:none}
+    .face.e-anxious .jitter{animation:none}
+    .mic.listening{animation:none}
+    .bubble.reply{animation:none;opacity:1;transform:none}
+    .app-dock,.phone.docked .app-dock,.wisp,.dock-face.bob img{animation:none}
+  }
+  .narr-tabs{position:fixed;top:14px;left:50%;transform:translateX(-50%);display:flex;gap:4px;align-items:center;
+    background:#15121f;border:1px solid #2a2640;border-radius:22px;padding:4px 4px 4px 12px;z-index:50}
+  .narr-tabs .nt-label{font-family:'Inter';font-size:12px;color:#6b6480;margin-right:4px}
+  .narr-tabs button{font-family:'Inter';font-size:12px;font-weight:600;color:#8a83a0;background:none;border:none;border-radius:18px;padding:7px 13px;cursor:pointer}
+  .narr-tabs button.on{background:var(--ink);color:#1a1430}
+  .restart{position:fixed;bottom:14px;right:16px;font-family:'Inter';font-size:12px;color:#6b6480;
+    background:none;border:1px solid #2a2640;border-radius:20px;padding:7px 13px;cursor:pointer}
+  .restart:hover{color:#aaa}
+  .variant-toggle{position:fixed;bottom:14px;left:16px;display:flex;gap:6px;align-items:center;font-family:'Inter';font-size:12px;color:#6b6480}
+  .variant-toggle .vt-label{margin-right:2px}
+  .variant-toggle button{font-family:'Inter';font-size:12px;color:#8a83a0;background:none;border:1px solid #2a2640;
+    border-radius:20px;padding:7px 11px;cursor:pointer}
+  .variant-toggle button.on{color:#1a1430;background:var(--ink);border-color:transparent}
+  .variant-toggle button:hover{color:#cfc8e0}.variant-toggle button.on:hover{color:#1a1430}
+</style>
+</head>
+<body>
+
+<div class="phone" id="phone">
+  <div class="notch"></div>
+  <div class="ambience"></div>
+  <div class="world-band"><div class="passerby"></div></div>
+
+  <canvas id="motes"></canvas>
+
+  <div class="daemon-layer">
+    <div class="daemon" id="daemon">
+      <div class="blob"></div>
+      <div class="spark" aria-hidden="true"></div>
+
+      <!-- narrative B: he IS the heap of your stuff (shows only when .daemon.heap) -->
+      <div class="clutter" aria-hidden="true">
+        <div class="scrap"             style="left:-16px;top:74px;rotate:-12deg">dentist</div>
+        <div class="scrap s-peach"     style="left:20px;top:92px;rotate:7deg">!!!</div>
+        <div class="scrap"             style="left:54px;top:101px;rotate:-4deg">that trip</div>
+        <div class="scrap s-mint"      style="left:86px;top:88px;rotate:13deg">reply</div>
+        <div class="scrap"             style="left:104px;top:102px;rotate:-8deg">Thu 3pm</div>
+        <div class="scrap s-butter sm" style="left:6px;top:106px;rotate:-3deg">soon</div>
+        <div class="scrap"             style="left:62px;top:116px;rotate:9deg">someday</div>
+        <div class="scrap sm"          style="left:36px;top:72px;rotate:-9deg">··</div>
+        <div class="scrap s-lilac sm"  style="left:118px;top:74px;rotate:18deg">a dream</div>
+      </div>
+
+      <!-- the face: real PNG sprites in faces/, one crossfades in per emotion -->
+      <div class="face" id="face">
+        <img class="fsprite fs-sleepy"  src="faces/unimpressed.png" alt="" aria-hidden="true">
+        <img class="fsprite fs-neutral" src="faces/default.png"     alt="" aria-hidden="true">
+        <img class="fsprite fs-worried" src="faces/surprised.png"   alt="" aria-hidden="true">
+        <img class="fsprite fs-anxious" src="faces/shocked.png"     alt="" aria-hidden="true">
+        <img class="fsprite fs-happy"   src="faces/happy.png"       alt="" aria-hidden="true">
+        <img class="fsprite fs-star"    src="faces/excited.png"     alt="" aria-hidden="true">
+        <img class="fsprite fs-sad"     src="faces/crying.png"      alt="" aria-hidden="true">
+        <img class="fsprite fs-sucking"  src="faces/sucking%20up.png" alt="" aria-hidden="true">
+        <img class="fsprite fs-sideeye"  src="faces/Side%20eye.png"   alt="" aria-hidden="true">
+        <img class="fsprite fs-sleeping" src="faces/sleeping.png"     alt="" aria-hidden="true">
+      </div>
+
+      <!-- silhouette-breakers -->
+      <div class="breaker antler"><svg viewBox="0 0 128 128" aria-hidden="true">
+        <g fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" opacity=".92">
+          <path d="M53 36 C49 22 47 14 45 5"/><path d="M48 19 C42 17 38 15 33 13"/><path d="M46 11 C44 8 41 6 38 4"/>
+          <path d="M75 36 C79 22 81 14 83 5"/><path d="M80 19 C86 17 90 15 95 13"/><path d="M82 11 C84 8 87 6 90 4"/>
+        </g></svg></div>
+      <div class="breaker tail"><svg viewBox="0 0 128 128" aria-hidden="true">
+        <path d="M58 90 C55 106 70 112 64 124 C60 132 50 128 55 118" fill="none" stroke="currentColor" stroke-width="7" stroke-linecap="round" opacity=".85"/>
+      </svg></div>
+      <div class="breaker stalk"><div class="stalk-stem"></div><div class="stalk-eyeball"><div class="pupil"></div></div></div>
+    </div>
+  </div>
+  <!-- a glimpse of what he's for: little to-dos / events / a counter float in above him -->
+  <div class="preview" id="preview" aria-hidden="true">
+    <div class="ptile t1"><span class="pbox"></span>call the dentist</div>
+    <div class="ptile t2">Thu · 3pm review</div>
+    <div class="ptile big t3">start my business</div>
+    <div class="ptile t4 count">7 to-dos</div>
+    <div class="ptile t5">Fri · free after 2</div>
+    <div class="ptile big t6">plan the kids' summer</div>
+    <div class="ptile t7"><span class="pbox"></span>book the trip</div>
+    <div class="ptile big t8">figure out the move</div>
+  </div>
+
+  <div class="corehint" id="corehint"></div>
+
+  <!-- the splashy shiny burst when the daemon snaps into form -->
+  <div class="splash" id="splash"><div class="flash"></div><div class="ring"></div><div class="ring r2"></div></div>
+
+  <!-- reveal + customizer modal, over the live calendar UI -->
+  <div class="modal" id="modal">
+    <div class="modal-card">
+      <p class="m-say" id="mSay">well, would you look at that. we did it. <span class="m-small">talk to me about anything on your mind, and I'll be there to make it happen.</span></p>
+      <div class="m-customize">
+        <button class="chip" data-variant="antler">little ears</button>
+        <button class="chip" data-variant="tail">a tail</button>
+        <button class="chip" data-variant="stalk">an extra eye</button>
+      </div>
+      <div class="m-actions">
+        <input class="m-input" id="mName" type="text" placeholder="so… what's my name?" maxlength="20" autocomplete="off">
+        <button class="m-btn" id="mDone">save</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- tap his face → he bobs + this opens with your history together -->
+  <div class="chatbar" id="chatbar">
+    <div class="chat-card">
+      <div class="chat-avatar" id="chatAvatar"><img src="faces/happy.png" alt=""></div>
+      <div class="chat-head">
+        <button class="chat-threads-btn" id="threadsBtn" aria-label="chats"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h10"/></svg></button>
+        <button class="chat-name" id="chatName">your dæmon</button>
+        <button class="chat-x" id="chatX" aria-label="close">✕</button>
+      </div>
+      <div class="thread-panel" id="threadPanel"></div>
+      <div class="chat-list" id="chatList"></div>
+      <div class="chat-suggest" id="chatSuggest"></div>
+      <div class="chat-input">
+        <button class="ci-mic" id="chatMic" aria-label="push to talk">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0"/><path d="M12 18v3"/></svg>
+          <span class="ci-label">push to talk</span>
+        </button>
+        <button class="ci-kbd" aria-label="keyboard">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><rect x="2.5" y="6.5" width="19" height="12" rx="2.4"/><path d="M6 10.5h.5M10 10.5h.5M14 10.5h.5M18 10.5h.5M9 14.5h6"/></svg>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <div class="stage" id="stage">
+
+    <!-- S1 open: buried in the pile, deadpan. tap to dig out. -->
+    <section class="screen" data-screen="open" tabindex="0" role="button" aria-label="answer the dæmon">
+      <div class="top"></div>
+      <p class="say line d1" id="openD1">oh. um, hello?</p>
+      <p class="say line d2" id="openD2">sorry, I think I just got here. I'm new, I don't really have my bearings yet. <span class="small">but… I'm pretty sure I'm yours?</span></p>
+      <p class="hint" id="openHint">tap to say hi back.</p>
+      <div style="flex:.25"></div>
+    </section>
+
+    <!-- S2 it speaks first -->
+    <section class="screen" data-screen="wake">
+      <div class="top"></div>
+      <p class="say line d1">I'm a dæmon. I'm actually <em>your</em> dæmon.</p>
+      <p class="say line d2">I'm here to keep track of everything going on, so it stops living in your head.</p>
+      <div class="actions"><button class="btn" data-go="pour">okay</button></div>
+    </section>
+
+    <!-- S3 pour: voice-first. talk your week into it. -->
+    <section class="screen" data-screen="pour">
+      <div class="top"></div>
+      <p class="say line d1">What's on your plate?</p>
+      <p class="say line d2">The to-dos, the deadlines, the stuff you keep meaning to get to.</p>
+      <div class="ask-controls">
+        <div class="mic-row">
+          <button class="mic lg" id="pourMic" aria-label="talk to the daemon">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0"/><path d="M12 18v3"/>
+            </svg>
+          </button>
+          <span class="mic-hint" id="pourHint">push to talk</span>
+        </div>
+        <input class="name" id="eatField" type="text" placeholder="type it, then hit return…" autocomplete="off" maxlength="80" style="display:none">
+        <button class="kbd-btn" id="pourType" aria-label="type instead">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true">
+            <rect x="2.5" y="6.5" width="19" height="12" rx="2.4"/><path d="M6 10.5h.5M10 10.5h.5M14 10.5h.5M18 10.5h.5M9 14.5h6"/>
+          </svg>
+        </button>
+      </div>
+    </section>
+
+    <!-- S3b react: the daemon responds to what you said (LLM-style), not formed yet -->
+    <section class="screen" data-screen="react">
+      <div class="top"></div>
+      <div class="convo" id="reactConvo"></div>
+      <div class="actions"><button class="btn" data-go="calendar">let's finish this →</button></div>
+    </section>
+
+    <!-- S3c calendar is the second ask — it completes the creation -->
+    <section class="screen" data-screen="calendar">
+      <div class="top"></div>
+      <p class="say line d1">I'll make sure nothing slips through the cracks.</p>
+      <p class="say line d2">plug me into your calendar so I can see your actual hours.</p>
+      <div class="actions">
+        <button class="btn" id="calConnect">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4.5" width="18" height="16" rx="3"/><path d="M3 9.5h18M8 2.5v4M16 2.5v4"/></svg>
+          Connect calendar
+        </button>
+      </div>
+    </section>
+
+    <!-- S4 the settling: create the daemon from your week -->
+    <section class="screen" data-screen="condense">
+      <div class="top"></div>
+      <p class="say" id="condenseLine">alright, hand it over. all of it. I've got a strong stomach.</p>
+      <p class="hint" id="condenseHint">drag the pieces into me. don't be precious about it.</p>
+    </section>
+
+    <!-- S5 reveal: starry-eyed, wry, then customise -->
+    <section class="screen" data-screen="alive">
+      <div class="top"></div>
+      <p class="say line d1">oh. huh.</p>
+      <p class="say line d2">so this is me? <span class="small">…is this what we look like?</span></p>
+      <div class="customize" id="customize">
+        <button class="chip" data-variant="antler">little ears</button>
+        <button class="chip" data-variant="tail">a tail</button>
+        <button class="chip" data-variant="stalk">an extra eye</button>
+      </div>
+      <p class="hint">don't worry. you can change this whenever you want.</p>
+      <div class="actions"><button class="btn" data-go="test">yeah, that's you</button></div>
+    </section>
+
+    <!-- S6 the test -->
+    <section class="screen" data-screen="test">
+      <div class="top"></div>
+      <div class="convo" id="convo">
+        <p class="say line d1" id="testIntro">There. It's all in here now.</p>
+        <p class="say line d2" id="askInvite">Ask me something. Let me start working through it for you.</p>
+      </div>
+      <div class="ask-controls" id="askControls">
+        <div class="mic-row">
+          <button class="mic" id="micBtn" aria-label="tap and talk to your daemon">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0"/><path d="M12 18v3"/>
+            </svg>
+          </button>
+          <span class="mic-hint" id="micHint">push to talk</span>
+        </div>
+        <span class="or">or tap one</span>
+        <div class="chips" id="chipList"></div>
+      </div>
+      <div class="actions" id="askContinue" style="display:none">
+        <button class="btn" data-go="app" id="askDone">okay, let's go →</button>
+      </div>
+    </section>
+
+    <!-- S7 save-point: login as care = going in -->
+    <section class="screen" data-screen="save">
+      <div class="top"></div>
+      <p class="say line d1">Don't make me forget all this.</p>
+      <p class="say line d2">Give me somewhere to live? <span class="small">Same me, every time you come back.</span></p>
+      <div class="actions">
+        <button class="btn" data-go="name">Continue with Apple</button>
+        <button class="btn ghost" data-go="name">Continue with Google</button>
+      </div>
+    </section>
+
+    <!-- S8 naming: now you're in -->
+    <section class="screen" data-screen="name">
+      <div class="top"></div>
+      <p class="say line d1" id="namePrompt">Okay. We're in. So… what do you want to call me?</p>
+      <div class="actions" id="nameInputWrap">
+        <input class="name" id="nameField" type="text" placeholder="type a name…" autocomplete="off" maxlength="20">
+        <button class="btn" id="nameSubmit">that's it</button>
+      </div>
+      <div class="actions" id="nameConfirm" style="display:none">
+        <button class="btn" id="nameYes">yes!</button>
+        <button class="btn ghost" id="nameNo">no, it's…</button>
+      </div>
+    </section>
+
+    <!-- S9 shoulder-tap: notifications, in its voice -->
+    <section class="screen" data-screen="notify">
+      <div class="top"></div>
+      <p class="say line d1">One last thing.</p>
+      <p class="say line d2">Can I tap you on the shoulder when something's about to sneak up on you?</p>
+      <div class="actions">
+        <button class="btn" id="notifyYes">yes, watch my back</button>
+        <button class="textlink" data-go="world">not yet →</button>
+      </div>
+    </section>
+
+    <!-- S10 into the world -->
+    <section class="screen" data-screen="world">
+      <div class="top"></div>
+      <p class="whisper" id="worldLine">…I'm not the only one here.</p>
+      <div style="flex:.4"></div>
+      <div class="actions"><button class="btn" data-go="app">step inside →</button></div>
+    </section>
+
+    <!-- S11 the dropoff: you're in the app now -->
+    <section class="screen appview" data-screen="app">
+      <div class="top"></div>
+      <header class="app-head">
+        <button class="app-menu" aria-label="menu">≡</button>
+        <div class="app-month">June ⌄</div>
+      </header>
+      <div class="app-days">
+        <div class="app-day"><div class="dow">Su</div><div class="dnum">21</div></div>
+        <div class="app-day sel"><div class="dow">Mo</div><div class="dnum">22</div></div>
+        <div class="app-day"><div class="dow">Tu</div><div class="dnum">23</div></div>
+        <div class="app-day"><div class="dow">We</div><div class="dnum">24</div></div>
+        <div class="app-day"><div class="dow">Th</div><div class="dnum">25</div></div>
+        <div class="app-day"><div class="dow">Fr</div><div class="dnum">26</div></div>
+        <div class="app-day"><div class="dow">Sa</div><div class="dnum">27</div></div>
+      </div>
+      <h1 class="app-today">Today</h1>
+      <div class="app-list">
+        <div class="task"><span class="box"></span>Find editor for Megan</div>
+        <div class="task"><span class="box"></span>Prep Remy plan</div>
+        <div class="task"><span class="box"></span>Find a place for water toys</div>
+        <div class="task"><span class="box"></span>Work on Obsession Mascotti</div>
+        <div class="task"><span class="box"></span>Work on Remy Mascotti</div>
+        <div class="task"><span class="box"></span>Review Remy mascot</div>
+        <div class="task"><span class="box"></span><span><small>7 days ago 🚩</small>Follow up with electrician</span></div>
+        <div class="task"><span class="box"></span><span><small>7 days ago 🚩</small>Book the dentist</span></div>
+      </div>
+      <!-- the dock IS the daemon: his whole body stretched across the bottom. you talk to HIM. -->
+      <div class="app-dock" id="appDock">
+        <div class="dock-wisps" aria-hidden="true"><span class="wisp"></span><span class="wisp"></span><span class="wisp"></span><span class="wisp"></span><span class="wisp"></span></div>
+        <div class="dock-face" id="dockFace"><img src="faces/happy.png" alt=""></div>
+        <button class="dock-talk" id="dockMic" aria-label="push to talk">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0"/><path d="M12 18v3"/>
+          </svg>
+          <span class="dock-label">push to talk</span>
+        </button>
+        <button class="dock-kbd" aria-label="keyboard">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true">
+            <rect x="2.5" y="6.5" width="19" height="12" rx="2.4"/><path d="M6 10.5h.5M10 10.5h.5M14 10.5h.5M18 10.5h.5M9 14.5h6"/>
+          </svg>
+        </button>
+      </div>
+    </section>
+
+  </div>
+</div>
+
+<div class="variant-toggle" role="group" aria-label="daemon silhouette">
+  <span class="vt-label">form</span>
+  <button data-variant="antler">ears</button>
+  <button data-variant="tail">tail</button>
+  <button data-variant="stalk">eye</button>
+</div>
+<button class="restart" onclick="location.reload()">↺ restart</button>
+
+<!-- compare the two opening narratives -->
+<div class="narr-tabs" role="group" aria-label="opening narrative">
+  <span class="nt-label">open:</span>
+  <button data-narr="A">newcomer</button>
+  <button data-narr="B">the heap</button>
+</div>
+
+<script>
+const phone   = document.getElementById('phone');
+const daemon  = document.getElementById('daemon');
+const canvas  = document.getElementById('motes');
+const ctx     = canvas.getContext('2d');
+const corehint= document.getElementById('corehint');
+const face    = document.getElementById('face');
+let chosenName = 'You';
+const narrative = (location.hash==='#B') ? 'B' : 'A';   // which opening narrative to compare
+/* separate chat threads you can switch between */
+const threads = [
+  {name:'this week', log:[]},
+  {name:'work', log:[{who:'you',text:'what about the deadline?'},{who:'daemon',text:"Thursday's review. handled. I flagged it for the morning."}]},
+  {name:'the kids', log:[{who:'daemon',text:'summer camp signup opens Monday. want me on it?'}]},
+];
+let activeThread = 0;
+function curLog(){ return threads[activeThread].log; }
+function logChat(who,text){ if(text) curLog().push({who,text}); }
+
+/* ---------- data sources ---------- */
+const CAT_COLOR = { work:'--lilac', health:'--mint', personal:'--rose', errands:'--butter', social:'--peach' };
+const CALENDAR = [
+  {t:'Thu 3pm review',c:'work'},{t:'standup',c:'work'},{t:'1:1 w/ Sam',c:'work'},
+  {t:'invoice',c:'work'},{t:'deadline',c:'work'},{t:'dentist',c:'health'},
+  {t:'gym',c:'health'},{t:'call mom',c:'personal'},{t:'renew passport',c:'errands'},
+];
+/* the few real things you'd say out loud — fewer, bigger tiles */
+const POUR_TODOS = ['call the dentist','finish the deck','reply to Sam','book the flights','pay the invoice','call mom back','groceries'];
+
+let dataSource = 'typed';     // voice-first: typed/voice is the default; calendar is opt-in
+let typedConcerns = [];
+
+function cssvar(v){return getComputedStyle(document.documentElement).getPropertyValue(v).trim();}
+function dominantCategory(){const n={};CALENDAR.forEach(e=>n[e.c]=(n[e.c]||0)+1);return Object.keys(n).sort((a,b)=>n[b]-n[a])[0]||'personal';}
+function setAccent(v){phone.style.setProperty('--accent',cssvar(v));}
+
+/* ---------- face: emotion + blink + gaze ---------- */
+function setFace(emotion){
+  const blinking=face.classList.contains('blink');
+  face.className='face e-'+emotion+(blinking?' blink':'');
+}
+const pupils=[...document.querySelectorAll('.pupil')];   // the stalk-eye still tracks fully
+let pointer={x:195,y:355};
+function setGaze(dx,dy){
+  face.style.transform=`translate(${(dx*0.4).toFixed(1)}px,${(dy*0.4).toFixed(1)}px)`;   // whole-face parallax
+  pupils.forEach(p=>p.style.transform=`translate(${dx}px,${dy}px)`);
+}
+function updateEyes(){
+  const r=daemon.getBoundingClientRect(), p=phone.getBoundingClientRect();
+  const cx=r.left-p.left+r.width/2, cy=r.top-p.top+r.height/2;
+  let dx=pointer.x-cx, dy=pointer.y-cy; const d=Math.hypot(dx,dy)||1, max=4;
+  setGaze(dx/d*Math.min(max,d/30), dy/d*Math.min(max,d/30));
+}
+phone.addEventListener('pointermove',e=>{
+  const r=phone.getBoundingClientRect(); pointer={x:e.clientX-r.left,y:e.clientY-r.top}; updateEyes();
+});
+function lookAround(){ let t=0; const seq=[[-3,-2],[3,-1],[0,3],[0,0]];
+  const iv=setInterval(()=>{ const [x,y]=seq[t]||[0,0]; setGaze(x,y); if(++t>=seq.length){clearInterval(iv);updateEyes();} },340); }
+function blink(){ face.classList.add('blink'); setTimeout(()=>face.classList.remove('blink'),120); }
+/* tap him → he reacts with a different expression */
+const POKES=['anxious','sideeye','sad','sucking','star','sleeping','happy','worried'];
+function pokeDaemon(){
+  const prev=(face.className.match(/e-([a-z]+)/)||[])[1]||'neutral';
+  let n; do{ n=POKES[Math.floor(Math.random()*POKES.length)]; }while(n===prev);
+  setFace(n); blink(); setTimeout(()=>setFace(prev),550);   // flash the expression, then settle back
+}
+daemon.addEventListener('click',()=>{ if(daemon.classList.contains('pokeable')) pokeDaemon(); });
+setInterval(()=>{ if(/lost|awake|formed/.test(daemon.className) && Math.random()<.5) blink(); },4000);
+
+/* ---------- screen state machine ---------- */
+const order = ['open','wake','pour','react','calendar','condense','alive','test','save','name','notify','world','app'];
+function go(name){
+  document.querySelectorAll('.screen').forEach(s=>s.classList.toggle('active', s.dataset.screen===name));
+  enter(name);
+}
+document.querySelectorAll('[data-go]').forEach(b=>b.addEventListener('click',()=>go(b.dataset.go)));
+
+function enter(name){
+  switch(name){
+    case 'open':
+      daemon.className='daemon '+variantClass+' lost'+(narrative==='B'?' heap':'');
+      phone.style.setProperty('--bg-1','#08060e'); phone.style.setProperty('--bg-2','#120c1c');   // darker, unformed
+      openStep=0; openScreen.classList.remove('step1');
+      setOpenCopy();
+      if(narrative==='B'){ setFace('sleepy'); } else { setFace('worried'); lookAround(); }
+      openScreen.focus(); break;
+    case 'wake':  setFace('neutral'); phone.classList.add('preview-on'); break;   // still just a speck of light, speaking
+    case 'pour':  setFace('neutral'); phone.classList.add('dimtiles'); break;   // ease the to-dos back, focus the mic
+    case 'react':        // whoa, ok! — after you've talked once, the speck pops into a face
+      daemon.classList.remove('lost'); daemon.classList.add('awake');
+      phone.style.setProperty('--bg-1','#171327'); phone.style.setProperty('--bg-2','#241b3d');
+      setFace('worried'); lookAround(); daemon.classList.add('wobble'); setTimeout(()=>daemon.classList.remove('wobble'),750);
+      daemon.classList.add('shine'); setTimeout(()=>daemon.classList.remove('shine'),820);   // shine of light on the change
+      daemon.classList.add('pokeable'); phone.classList.add('poke-front'); populateReact(); phone.classList.remove('preview-on','dimtiles'); break;
+    case 'calendar': setFace('neutral'); break;
+    case 'condense': setFace('sucking'); daemon.classList.remove('heap','pokeable'); phone.classList.remove('poke-front'); startCondense(); break;
+    case 'alive':
+      daemon.classList.add('formed');
+      if(dataSource==='typed') daemon.classList.add('wisp');
+      phone.classList.add('formed');
+      phone.style.setProperty('--bg-1','#3a2f55'); phone.style.setProperty('--bg-2','#5b4a7e');
+      setFace('star'); daemon.classList.add('wobble'); setTimeout(()=>daemon.classList.remove('wobble'),750);
+      break;
+    case 'test':  daemon.style.top='27%'; setFace('happy'); setupTest(); break;
+    case 'save':  setFace('happy'); break;
+    case 'name':  setFace('happy'); break;
+    case 'notify':setFace('neutral'); break;
+    case 'world':
+      setFace('happy'); phone.classList.add('world'); daemon.style.top='20%';
+      setTimeout(()=>{ document.getElementById('worldLine').textContent='…I’ll be right here.'; },4200);
+      break;
+    case 'app':        // reveal modal over the LIVE calendar; he presents himself above it
+      phone.classList.add('app-open'); daemon.style.top='37%'; daemon.style.left='50%'; setFace('star');
+      setTimeout(openModal,650);
+      break;
+  }
+}
+
+/* S1 open: tap or keyboard to dig it out */
+const openScreen=document.querySelector('[data-screen="open"]');
+let openStep=0;
+function answerOpen(){
+  if(!openScreen.classList.contains('active')) return;
+  if(narrative==='A' && openStep===0){ openStep=1; openScreen.classList.add('step1'); return; }  // first tap reveals the rest
+  go('wake');
+}
+openScreen.addEventListener('click',answerOpen);
+openScreen.addEventListener('keydown',e=>{ if(e.key==='Enter'||e.key===' '){e.preventDefault();answerOpen();} });
+
+/* the two opening narratives, switched by the top tab */
+function setOpenCopy(){
+  const d1=document.getElementById('openD1'), d2=document.getElementById('openD2'), h=document.getElementById('openHint');
+  openScreen.classList.toggle('seq', narrative==='A');   // A: greeting fades in then leaves
+  if(narrative==='B'){
+    d1.textContent="hi. I'm under here somewhere.";
+    d2.innerHTML="right now I'm just a heap of your stuff. all the things rattling around in your head. <span class=\"small\">help me gather it up and I'll take shape.</span>";
+    h.textContent="tap to start.";
+  }else{
+    d1.textContent="oh. um, hello?";
+    d2.textContent="I'm new here. don't have my bearings yet. but… I'm pretty sure I'm yours?";
+    h.textContent="tap to say hi back.";
+  }
+}
+[...document.querySelectorAll('.narr-tabs button')].forEach(b=>{
+  b.classList.toggle('on', b.dataset.narr===narrative);
+  b.addEventListener('click',()=>{ if(b.dataset.narr!==narrative){ location.hash='#'+b.dataset.narr; location.reload(); } });
+});
+
+/* ---------- silhouette-breaker (inline customise + dev toggle) ---------- */
+let variantClass='v-antler';
+const variantBtns=[...document.querySelectorAll('[data-variant]')];
+function setVariant(v){ variantClass='v-'+v; daemon.classList.remove('v-antler','v-tail','v-stalk'); daemon.classList.add(variantClass);
+  variantBtns.forEach(b=>b.classList.toggle('on',b.dataset.variant===v)); }
+variantBtns.forEach(b=>b.addEventListener('click',()=>setVariant(b.dataset.variant)));
+
+/* ---------- S3 pour: talk (or type) your week in ---------- */
+function setConcerns(text){
+  typedConcerns=(text? text.split(/,| and |;|\/|\n/):[]).map(x=>x.trim()).filter(Boolean).slice(0,6);
+  if(!typedConcerns.length) typedConcerns=['everything'];
+}
+document.getElementById('pourMic').addEventListener('click',function(){
+  captureVoice(this, document.getElementById('pourHint'),
+    'go ahead. tell me everything. nothing here leaves this place.', 'listening… tap to send',
+    (heard)=>{ setConcerns(heard); go('react'); },           // react to it BEFORE forming
+    ()=>{ revealType(); });                                   // mic blocked → offer typing
+});
+function revealType(){ const f=document.getElementById('eatField'); f.style.display='block'; f.focus(); document.getElementById('pourType').style.display='none'; }
+/* keyboard opens → slide content up so the field isn't hidden behind it */
+document.getElementById('eatField').addEventListener('focus',()=>phone.classList.add('kbd-open'));
+document.getElementById('eatField').addEventListener('blur',()=>phone.classList.remove('kbd-open'));
+function submitPour(){ setConcerns(document.getElementById('eatField').value.trim()); go('react'); }
+document.getElementById('eatField').addEventListener('keydown',e=>{ if(e.key==='Enter') submitPour(); });
+document.getElementById('pourType').addEventListener('click',revealType);
+
+/* react beat — in the real app this is an LLM responding to what they said */
+function bubbleYou(c,t){ const p=document.createElement('p'); p.className='bubble you'; p.textContent='“'+t+'”'; c.appendChild(p); }
+function bubbleReply(c,t,delay){ setTimeout(()=>{ const p=document.createElement('p'); p.className='bubble reply'; p.textContent=t; c.appendChild(p); }, delay||300); }
+function populateReact(){
+  const c=document.getElementById('reactConvo'); c.innerHTML='';
+  const said=typedConcerns.filter(x=>x&&x!=='everything');
+  const r1=`mm, ${concern()} especially. I can feel the weight of that one.`;
+  const r2=`oh, hang on. it's working. I'm taking shape. almost there!`;
+  bubbleReply(c, r1, 300); bubbleReply(c, r2, 1100);
+  if(said.length) logChat('you', said.join(', '));   // remember it for the chat bar
+  logChat('daemon', r1); logChat('daemon', r2);
+}
+/* calendar is the second ask, and it completes the creation */
+document.getElementById('calConnect').addEventListener('click',()=>{ dataSource='calendar'; go('condense'); });
+
+/* reveal + customizer modal over the live calendar. save = he flies down into the dock body. */
+const modal=document.getElementById('modal'), mSay=document.getElementById('mSay');
+function openModal(){   // first-time reveal: dry, name only
+  modal.classList.remove('customizing');
+  mSay.innerHTML=`well, would you look at that. we did it. <span class="m-small">talk to me about anything on your mind, and I'll be there to make it happen.</span>`;
+  modal.classList.add('open');
+}
+function closeModal(){ modal.classList.remove('open'); }
+document.getElementById('mName').addEventListener('focus',()=>modal.classList.add('kbd'));
+document.getElementById('mName').addEventListener('blur',()=>modal.classList.remove('kbd'));
+document.getElementById('mDone').addEventListener('click',()=>{
+  const v=document.getElementById('mName').value.trim(); if(v) chosenName=v.charAt(0).toUpperCase()+v.slice(1);
+  closeModal();
+  setFace('happy');
+  // he flies down and stretches into his body-bar across the bottom
+  daemon.style.top='98%'; daemon.style.left='50%';
+  setTimeout(()=>{ daemon.classList.add('gone'); phone.classList.add('docked'); }, 520);
+});
+
+/* tap his face → he bobs, and your history together opens */
+const chatbar=document.getElementById('chatbar'), chatList=document.getElementById('chatList'), dockFace=document.getElementById('dockFace');
+const chatSuggest=document.getElementById('chatSuggest'), chatAvatar=document.getElementById('chatAvatar'), chatName=document.getElementById('chatName');
+function daemonName(){ return (chosenName && chosenName!=='You') ? chosenName : 'your dæmon'; }
+function renderSuggest(){           // a few example things to ask, so you're never staring at a blank mic
+  chatSuggest.innerHTML='';
+  (CHIPSETS[dataSource]||CHIPSETS.calendar).forEach(c=>{
+    const b=document.createElement('button'); b.className='chip'; b.textContent=c.label;
+    b.addEventListener('click',()=>{ logChat('you', c.label); logChat('daemon', answerFor(c.q)); openChat(); });
+    chatSuggest.appendChild(b);
+  });
+}
+function openChat(){
+  chatName.textContent=daemonName(); renderSuggest();
+  chatList.innerHTML='';
+  if(!curLog().length){ const e=document.createElement('p'); e.className='cmsg c-daemon'; e.textContent="we haven't really talked yet. push to talk and I'm listening."; chatList.appendChild(e); }
+  curLog().forEach(m=>{ const p=document.createElement('p'); p.className='cmsg c-'+m.who; p.textContent=m.text; chatList.appendChild(p); });
+  chatbar.classList.add('open'); chatList.scrollTop=chatList.scrollHeight;
+}
+function closeChat(){ chatbar.classList.remove('open'); }
+dockFace.addEventListener('click',()=>{ dockFace.classList.add('bob'); setTimeout(()=>dockFace.classList.remove('bob'),520); openChat(); });
+const avatarFaces=['faces/excited.png','faces/surprised.png','faces/shocked.png','faces/Side%20eye.png','faces/sucking%20up.png','faces/default.png','faces/sleeping.png'];
+chatAvatar.addEventListener('click',()=>{   // tap his face: he blinks + pulls a different expression
+  chatAvatar.classList.add('blink'); setTimeout(()=>chatAvatar.classList.remove('blink'),320);
+  const img=chatAvatar.querySelector('img'); let n;
+  do{ n=avatarFaces[Math.floor(Math.random()*avatarFaces.length)]; }while(n===img.getAttribute('src'));
+  img.setAttribute('src',n);
+});
+chatName.addEventListener('click',openCustomize);     // tap the name to rename + restyle him
+document.getElementById('chatX').addEventListener('click',closeChat);
+chatbar.addEventListener('click',e=>{ if(e.target===chatbar) closeChat(); });
+/* thread switcher: separate chats you can jump between */
+const threadsBtn=document.getElementById('threadsBtn'), threadPanel=document.getElementById('threadPanel');
+function renderThreads(){
+  threadPanel.innerHTML='';
+  threads.forEach((t,i)=>{ const d=document.createElement('div'); d.className='thread-item'+(i===activeThread?' active':''); d.textContent=t.name;
+    d.addEventListener('click',()=>{ activeThread=i; threadPanel.classList.remove('open'); openChat(); }); threadPanel.appendChild(d); });
+  const nc=document.createElement('div'); nc.className='thread-item newchat'; nc.textContent='+ new chat';
+  nc.addEventListener('click',()=>{ threads.push({name:'new chat',log:[]}); activeThread=threads.length-1; threadPanel.classList.remove('open'); openChat(); });
+  threadPanel.appendChild(nc);
+}
+threadsBtn.addEventListener('click',e=>{ e.stopPropagation(); renderThreads(); threadPanel.classList.toggle('open'); });
+chatbar.addEventListener('click',()=>threadPanel.classList.remove('open'));
+/* reopen the reveal/customizer anytime to change his look or name */
+function openCustomize(){
+  closeChat();
+  daemon.classList.remove('gone'); phone.classList.remove('docked');
+  daemon.style.top='37%'; daemon.style.left='50%'; setFace('star');
+  const f=document.getElementById('mName'); f.value=(chosenName&&chosenName!=='You')?chosenName:'';
+  mSay.textContent="alright. let's redo you.";
+  modal.classList.add('open','customizing');     // here the silhouette pills DO show
+}
+
+/* the dock IS the daemon now — push to talk on his body */
+document.getElementById('dockMic').addEventListener('click',function(){
+  const lbl=this.querySelector('.dock-label'); const original=lbl.textContent;
+  captureVoice(this, lbl, 'listening…', 'listening… tap to send', ()=>{ lbl.textContent=original; });
+});
+document.getElementById('chatMic').addEventListener('click',function(){
+  const lbl=this.querySelector('.ci-label'); const original=lbl.textContent;
+  captureVoice(this, lbl, 'listening…', 'listening… tap to send', ()=>{ lbl.textContent=original; });
+});
+
+/* S9 shoulder-tap: real notification permission, soft-fail */
+document.getElementById('notifyYes').addEventListener('click',async()=>{
+  try{ if('Notification' in window) await Notification.requestPermission(); }catch(_){}
+  go('world');
+});
+
+/* ---------- THE SETTLING: fewer, larger to-do tiles ---------- */
+let tiles=[], raf=null, dragging=false, progress=0, condensed=false, accentHex='#ff9ec7', hintSparks=[], hintTick=0;
+function sizeCanvas(){ const r=phone.getBoundingClientRect(); canvas.width=r.width; canvas.height=r.height; }
+function roundRect(x,y,w,h,r){ ctx.beginPath();ctx.moveTo(x+r,y);ctx.arcTo(x+w,y,x+w,y+h,r);ctx.arcTo(x+w,y+h,x,y+h,r);ctx.arcTo(x,y+h,x,y,r);ctx.arcTo(x,y,x+w,y,r);ctx.closePath(); }
+function buildTiles(){
+  const W=canvas.width,H=canvas.height; tiles=[];
+  let labels;
+  if(dataSource==='typed'){ setAccent('--lilac'); labels=[...new Set([...typedConcerns,...POUR_TODOS])].slice(0,7); }
+  else { setAccent(CAT_COLOR[dominantCategory()]); labels=[...typedConcerns.filter(x=>x&&x!=='everything'), ...CALENDAR.map(e=>e.t)].slice(0,8); }
+  accentHex=getComputedStyle(phone).getPropertyValue('--accent').trim()||'#ff9ec7';
+  ctx.font='600 14px Inter, sans-serif';
+  labels.forEach(t=>{
+    const w=Math.min(W*0.62, ctx.measureText(t).width+30), h=30;
+    tiles.push({text:t,w,h,x:20+Math.random()*(W-40-w),y:H*0.12+Math.random()*(H*0.58),
+      vx:(Math.random()-.5)*.5, vy:(Math.random()-.5)*.5, caught:false});
+  });
+}
+function startCondense(){
+  sizeCanvas(); buildTiles(); canvas.classList.add('live'); corehint.classList.add('show'); corehint.textContent='';
+  condensed=false; progress=0; dragging=false;
+  const cx=canvas.width/2, cy=canvas.height*0.42; cancelAnimationFrame(raf); loop(cx,cy);
+}
+function drawTile(tl){
+  const caught=tl.caught;
+  ctx.globalAlpha=caught?.3:1;
+  roundRect(tl.x,tl.y,tl.w,tl.h,12);
+  ctx.fillStyle='#fbf7ff'; ctx.shadowBlur=caught?0:16; ctx.shadowColor='rgba(18,8,38,.5)'; ctx.fill(); ctx.shadowBlur=0;
+  roundRect(tl.x+6,tl.y+8,4,tl.h-16,2); ctx.fillStyle=accentHex; ctx.fill();
+  ctx.fillStyle='#34304a'; ctx.font='600 14px Inter, sans-serif'; ctx.textAlign='left'; ctx.textBaseline='middle';
+  ctx.fillText(tl.text, tl.x+18, tl.y+tl.h/2+1);
+  ctx.globalAlpha=1;
+}
+function loop(cx,cy){
+  const W=canvas.width,H=canvas.height; ctx.clearRect(0,0,W,H);
+  const coreR=10+progress*54; const grd=ctx.createRadialGradient(cx,cy,0,cx,cy,coreR);
+  grd.addColorStop(0,`rgba(255,227,154,${.12+progress*.5})`); grd.addColorStop(.6,`rgba(255,158,199,${.08+progress*.35})`); grd.addColorStop(1,'rgba(196,163,255,0)');
+  ctx.fillStyle=grd; ctx.beginPath(); ctx.arc(cx,cy,coreR,0,7); ctx.fill();
+
+  // "pull toward me" cue — little sparks stream inward into the core
+  if(!condensed && --hintTick<=0){ hintTick=5;
+    const ang=(Math.sin(progress*99)+1)*3.14 + Math.random()*6.3, rad=90+Math.random()*120;
+    hintSparks.push({x:cx+Math.cos(ang)*rad, y:cy+Math.sin(ang)*rad, t:1}); }
+  for(let i=hintSparks.length-1;i>=0;i--){ const s=hintSparks[i];
+    s.x+=(cx-s.x)*0.07; s.y+=(cy-s.y)*0.07; s.t-=0.018;
+    ctx.globalAlpha=Math.max(0,s.t)*0.7; ctx.fillStyle='#ffe7a0';
+    ctx.beginPath(); ctx.arc(s.x,s.y,2.2,0,7); ctx.fill(); ctx.globalAlpha=1;
+    if(s.t<=0||Math.hypot(s.x-cx,s.y-cy)<10) hintSparks.splice(i,1); }
+
+  let caught=0;
+  for(const tl of tiles){
+    const tcx=tl.x+tl.w/2, tcy=tl.y+tl.h/2;
+    if(tl.caught){ tl.x+=(cx-tl.w/2-tl.x)*.14; tl.y+=(cy-tl.h/2-tl.y)*.14; caught++; }
+    else{
+      tl.x+=tl.vx; tl.y+=tl.vy;
+      if(tl.x<10||tl.x+tl.w>W-10)tl.vx*=-1;
+      if(tl.y<H*0.06||tl.y+tl.h>H*0.86)tl.vy*=-1;
+      if(progress>0.55 && !dragging){ const ox=tcx-cx, oy=tcy-cy, od=Math.hypot(ox,oy)||1; tl.x+=ox/od*0.7; tl.y+=oy/od*0.7; }
+      if(dragging && pointer.x>tl.x-14 && pointer.x<tl.x+tl.w+14 && pointer.y>tl.y-14 && pointer.y<tl.y+tl.h+14) tl.caught=true;
+    }
+    drawTile(tl);
+  }
+  progress=Math.min(1, caught/tiles.length/0.85);
+  corehint.textContent = condensed ? '' : progress<.15 ? 'go on, sweep them in' : progress<.7 ? "yeah, keep 'em coming" : "almost. don't stop now";
+  if(progress>=1 && !condensed){ condensed=true; tiles.forEach(t=>t.caught=true); corehint.classList.remove('show');
+    daemon.classList.add('formed','pokeable'); if(dataSource==='typed') daemon.classList.add('wisp');
+    phone.classList.add('formed'); phone.style.setProperty('--bg-1','#3a2f55'); phone.style.setProperty('--bg-2','#5b4a7e');
+    setFace('star'); daemon.classList.add('wobble'); setTimeout(()=>daemon.classList.remove('wobble'),750); splash();
+    setTimeout(()=>{ canvas.classList.remove('live'); cancelAnimationFrame(raf); go('app'); },1500); }
+  raf=requestAnimationFrame(()=>loop(cx,cy));
+}
+/* the splashy shiny burst — sparks fly out from the core */
+function splash(){
+  const s=document.getElementById('splash');
+  s.querySelectorAll('.spark').forEach(x=>x.remove());
+  const cols=['#ffe39a','#ff9ec7','#c4a3ff','#a7f0d1','#ffd2a8'];
+  for(let i=0;i<16;i++){
+    const sp=document.createElement('div'); sp.className='spark';
+    const ang=(i/16)*Math.PI*2, dist=120+(i%3)*36;
+    sp.style.setProperty('--dx', (Math.cos(ang)*dist).toFixed(0)+'px');
+    sp.style.setProperty('--dy', (Math.sin(ang)*dist).toFixed(0)+'px');
+    sp.style.background=cols[i%cols.length];
+    s.appendChild(sp);
+  }
+  s.classList.remove('go'); void s.offsetWidth; s.classList.add('go');
+}
+
+/* pointer plumbing — the drag fix (touch + mouse, scaled coords, capture) */
+function pointFromEvent(e){ const r=canvas.getBoundingClientRect(); const sx=canvas.width/r.width, sy=canvas.height/r.height;
+  pointer={x:(e.clientX-r.left)*sx, y:(e.clientY-r.top)*sy}; }
+canvas.addEventListener('pointerdown',e=>{ dragging=true; try{canvas.setPointerCapture(e.pointerId);}catch(_){} pointFromEvent(e); e.preventDefault(); });
+canvas.addEventListener('pointermove',e=>{ if(dragging){ pointFromEvent(e); e.preventDefault(); } });
+function endDrag(e){ dragging=false; if(e&&e.pointerId!=null){ try{canvas.releasePointerCapture(e.pointerId);}catch(_){} } }
+canvas.addEventListener('pointerup',endDrag); canvas.addEventListener('pointercancel',endDrag);
+window.addEventListener('pointerup',()=>{ dragging=false; });
+
+/* ---------- shared voice capture — push once to talk, push again to cancel ---------- */
+async function captureVoice(btn, hintEl, primingText, listeningText, onHeard, onFail){
+  if(btn.dataset.busy){ if(btn._stop) btn._stop(); return; }   // tapping a live mic STOPS and submits what you said
+  let stream=null, rec=null, ended=false, timer=null;
+  btn.dataset.busy='1'; btn.classList.add('listening'); hintEl.textContent=primingText;
+  const cleanup=()=>{ clearTimeout(timer); btn.classList.remove('listening'); btn.dataset.busy=''; btn._stop=null;
+    try{ stream&&stream.getTracks().forEach(t=>t.stop()); }catch(_){} };
+  const finish=(t)=>{ if(ended) return; ended=true; cleanup(); onHeard(t); };
+  // tapping again finalizes: stop the recogniser (its result/end fires finish), or just finish now
+  btn._stop=()=>{ if(ended) return; if(rec){ try{ rec.stop(); return; }catch(_){} } finish(null); };
+  if(!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia){ timer=setTimeout(()=>finish(null),1400); return; }
+  try{
+    stream=await navigator.mediaDevices.getUserMedia({audio:true});
+    if(ended){ try{stream.getTracks().forEach(t=>t.stop());}catch(_){} return; }   // stopped during the prompt
+    hintEl.textContent=listeningText;
+    const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+    if(SR){ try{ rec=new SR(); rec.lang='en-US'; rec.interimResults=false; rec.maxAlternatives=1;
+        rec.onresult=e=>finish(e.results[0][0].transcript); rec.onerror=()=>finish(null); rec.onend=()=>{ if(!ended) finish(null); };
+        rec.start(); timer=setTimeout(()=>{try{rec.stop();}catch(_){}} ,8000); return; }catch(_){} }
+    timer=setTimeout(()=>finish(null),2200);
+  }catch(err){ ended=true; cleanup(); hintEl.textContent='no worries. type it below instead.'; if(onFail) onFail(); }
+}
+
+/* ---------- S6 the test ---------- */
+const micBtn=document.getElementById('micBtn'), micHint=document.getElementById('micHint');
+const convo=document.getElementById('convo'), chipList=document.getElementById('chipList');
+const askControls=document.getElementById('askControls'), askContinue=document.getElementById('askContinue');
+const askInvite=document.getElementById('askInvite'), testIntro=document.getElementById('testIntro');
+let answered=false;
+const CHIPSETS={
+  calendar:[{q:'thursday',label:"what's my Thursday look like?"},{q:'friday',label:"am I free Friday afternoon?"},{q:'forgetting',label:"what am I forgetting?"}],
+  typed:[{q:'focus',label:"what should I focus on?"},{q:'letgo',label:"what can I let go of?"},{q:'eating',label:"what's been eating my week?"}]
+};
+function concern(){ return typedConcerns[0]||'all of it'; }
+const ANSWERS={
+  calendar:{
+    thursday:()=>`Thursday? The 3pm review is the one with teeth. Standup before that, then you're clear after four. Want me to hold your evening so nothing books over it?`,
+    friday:()=>`Friday afternoon you're open after two. Nothing on it yet. Want me to keep it that way, or are we filling it?`,
+    forgetting:()=>`The invoice. Still sitting there unsent, and that's the kind of thing that bites you on a Monday. Want it in front of you first thing tomorrow?`,
+    default:()=>`I've got your whole week in here. What's coming, what's clear, what you're quietly dropping. Try me.`
+  },
+  typed:{
+    focus:()=>`Honestly? ${concern()}. That's the load-bearing one this week. Everything else can wait behind it.`,
+    letgo:()=>`Put down ${concern()} for an hour. I'm holding the thread now, I won't let it slip.`,
+    eating:()=>`${concern()}, mostly. I can feel how much room it's taking up. Let me carry some of it.`,
+    default:()=>`I'm working off what you told me. Ask what to focus on, what to drop, and I'll start there.`
+  }
+};
+function answerFor(k){ const s=ANSWERS[dataSource]||ANSWERS.calendar; return (s[k]||s.default)(); }
+function modelQuestion(){ return dataSource==='typed'?"what's been eating my week?":"what's my Thursday look like?"; }
+function routeQuestion(text){ const t=(text||'').toLowerCase();
+  if(dataSource==='typed'){ if(/focus|important|priorit|matter/.test(t))return'focus'; if(/let go|drop|forget|stop|put down/.test(t))return'letgo'; return'eating'; }
+  if(/thursday|thurs/.test(t))return'thursday'; if(/friday|fri/.test(t))return'friday'; if(/forget|missing|sneak|drop|behind/.test(t))return'forgetting'; return'thursday'; }
+function setupTest(){
+  if(dataSource==='typed'){ testIntro.textContent='There. I can feel the shape of your week now.'; askInvite.textContent='Ask me something. Let me start working through it with you.'; }
+  else{ testIntro.textContent='There. I’ve got your whole week in here now.'; askInvite.textContent='Ask me something. Let me start working through it for you.'; }
+  chipList.innerHTML='';
+  (CHIPSETS[dataSource]||CHIPSETS.calendar).forEach(c=>{ const b=document.createElement('button'); b.className='chip'; b.dataset.q=c.q; b.textContent=c.label;
+    b.addEventListener('click',()=>answer(c.q,c.label)); chipList.appendChild(b); });
+}
+function youSaid(t){ const p=document.createElement('p'); p.className='bubble you'; p.textContent='“'+t+'”'; convo.appendChild(p); }
+function answer(key, heardText){
+  if(answered) return; answered=true;
+  if(heardText) youSaid(heardText);
+  micHint.textContent=''; askControls.style.display='none'; setFace('happy'); blink();
+  setTimeout(()=>{ const p=document.createElement('p'); p.className='bubble reply'; p.textContent=answerFor(key); convo.appendChild(p);
+    setTimeout(()=>{ askContinue.style.display='flex'; },750); },650);
+}
+micBtn.addEventListener('click',function(){ if(answered) return;
+  captureVoice(this, micHint, 'let me listen. nothing here leaves this place.', 'listening… say anything',
+    (t)=>{ const heard=t||modelQuestion(); answer(routeQuestion(heard), heard); });
+});
+
+/* ---------- naming (now after you're in) ---------- */
+const nameField=document.getElementById('nameField'), nameInputWrap=document.getElementById('nameInputWrap');
+const nameConfirm=document.getElementById('nameConfirm'), namePrompt=document.getElementById('namePrompt');
+function mishear(n){ n=n.trim(); if(!n)return'You'; const cap=n.charAt(0).toUpperCase()+n.slice(1);
+  if(n.length<=5)return cap+'-'+cap; const h=cap.slice(0,Math.ceil(cap.length/2)); return h+'-'+h.toLowerCase(); }
+function submitName(){ const v=nameField.value.trim(); if(!v)return; chosenName=v.charAt(0).toUpperCase()+v.slice(1);
+  namePrompt.innerHTML=`…${mishear(v)}? <span class="small">did I get that right?</span>`; nameInputWrap.style.display='none'; nameConfirm.style.display='flex'; setFace('neutral'); blink(); }
+document.getElementById('nameSubmit').addEventListener('click',submitName);
+nameField.addEventListener('keydown',e=>{ if(e.key==='Enter') submitName(); });
+document.getElementById('nameYes').addEventListener('click',()=>{ setFace('happy'); go('notify'); });
+document.getElementById('nameNo').addEventListener('click',()=>{ namePrompt.textContent='oops, say it again?'; nameConfirm.style.display='none';
+  nameInputWrap.style.display='flex'; nameField.value=''; nameField.focus(); });
+document.querySelector('[data-screen="name"]').addEventListener('transitionend',()=>{ if(document.querySelector('[data-screen="name"]').classList.contains('active')) nameField.focus(); });
+
+window.addEventListener('resize',()=>{ if(canvas.classList.contains('live')) sizeCanvas(); });
+
+/* ---------- boot ---------- */
+setVariant('antler');
+updateEyes();
+go('open');
+</script>
+</body>
+</html>
